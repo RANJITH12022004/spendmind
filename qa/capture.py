@@ -137,7 +137,7 @@ def send_sms(sender, body):
     if "KO:" in response:
         raise RuntimeError(response)
     report["messages"].append({"fictional_sender":sender,"body":body,"emulator_reply":response.strip()})
-    wait(1.5)
+    wait(3)
 
 def snapshot(label):
     with tempfile.TemporaryDirectory() as tmp:
@@ -171,7 +171,8 @@ def import_once(name):
         texts=[n.get("text","") for n in dump().iter("node")]
         if "History imported" in texts:
             screenshot(name,"History imported")
-            tap_text("Done")
+            tap_text("Done",optional=True)
+            close_reviews(capture_first=True)
             return
         if "Import incomplete" in texts:
             raise RuntimeError("Import incomplete: "+str(texts))
@@ -191,7 +192,15 @@ try:
     shell("input","keyevent","3")
     for sender,body in fixtures:
         send_sms(sender,body)
-    wait(4)
+    # Delivery into Android's real SMS inbox and the broadcast receiver is asynchronous.
+    # Wait for all synthetic messages to be processed; do not race the importer.
+    for _ in range(36):
+        wait(5)
+        baseline=snapshot("waiting for live ingestion")
+        if baseline["messages"]>=len(fixtures):
+            break
+    if baseline["messages"]!=len(fixtures):
+        raise RuntimeError(f'Expected {len(fixtures)} live financial alerts; got {baseline["messages"]}')
     shell("am","start","-W","-n",activity)
     wait(2)
     close_reviews(capture_first=True)
@@ -264,7 +273,9 @@ try:
     # Trigger a new category-unknown transaction while the app is foreground.
     nav("Overview")
     send_sms("5550105","HDFC Bank A/c XX5505 debited Rs.365 to Demo Shop via UPI Ref 912345670012. Avl Bal Rs.27085")
-    wait(4)
+    for _ in range(20):
+        wait(2)
+        if any("Review transaction" in n.get("text","") for n in dump().iter("node")):break
     if any("Review transaction" in n.get("text","") for n in dump().iter("node")):
         screenshot("16-live-category-prompt","Review transaction")
     else:
