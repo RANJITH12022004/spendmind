@@ -1,143 +1,29 @@
-SpendMind
-SpendMind is an offline Android application that converts bank transaction SMS alerts into a personal financial intelligence dashboard.
-Instead of manually logging expenses, SpendMind automatically detects transaction messages, extracts financial data, and generates spending analytics, budgets, and savings insights — all completely on-device.
+# SpendMind
 
+Personal finance tracking from Indian bank and card SMS, with local transaction history, spending insights and category review on Android.
 
-The goal is simple:
-Turn raw transaction alerts into clear insights about how money is actually spent.
-The Problem
-Every digital payment generates a bank SMS notification.
-But these messages are just alerts — they don’t help users understand:
-where their money goes
-how often they spend
-which categories dominate spending
-whether they are exceeding budgets
-Most finance tracking apps require manual entry, which users quickly abandon.
+**Latest development:** [SpendMind 2.1 — native Android rebuild](https://github.com/RANJITH12022004/spendmind/tree/rox/prd-development) · [Android build](https://github.com/RANJITH12022004/spendmind/actions/runs/51809691069) · [Emulator verification and screenshots](https://github.com/RANJITH12022004/spendmind/actions/runs/51810835394)
 
-SpendMind solves this by automatically converting bank SMS alerts into structured financial data and behavioral insights.
+## Current branches
 
-Key Features
-Automatic Transaction Detection
-Reads bank transaction SMS alerts and automatically creates structured transactions.
-Smart Transaction Parsing
-Extracts:
-amount
-debit / credit type
-merchant
-category
-reference number
-account identifier
-Spending Analytics
+- **`main` (v1):** original Java / SQLite implementation with a WebView dashboard, bank-SMS parsing, transaction editing, category rules, budgets and savings goals.
+- **`rox/prd-development` (v2.1):** native Android UI, unified bank and card ledger, source-message tracing, balance snapshots, transfer matching, editable transaction review, merchant categorization and actionable spending-habit cards. Savings, investments, card repayments and cash movement are accounted for separately from ordinary spending.
 
-Provides insights such as:
-category spending breakdown
-monthly spending trends
-projected monthly spending
-behavioral spending patterns
-Budget Tracking
-Users can define monthly budgets for categories and get alerts when spending exceeds limits.
-Savings Goals
-Track financial targets and progress toward goals.
-Privacy First
-All data is stored locally on the device.
-No servers
-No bank APIs
-No data uploads
+The latest branch passed 25 automated unit tests and an Android emulator run using 28 synthetic financial SMS across six banks. Two full inbox re-imports did not add duplicates; genuinely repeated payments remained distinct.
 
-Architecture
-SpendMind is designed as a data pipeline that converts financial signals into analytics.
-Bank SMS
-   ↓
-SMS Receiver
-   ↓
-Parser Engine
-   ↓
-SQLite Database
-   ↓
-Analytics Engine
-   ↓
-Web Dashboard (WebView)
-Tech Stack
-Android Layer
-Java
-Android SDK
-BroadcastReceiver for SMS detection
-Data Layer
-SQLite database
-Custom DatabaseManager
-Analytics Layer
-Custom analytics engine for financial insights
-UI Layer
-WebView-based dashboard
-HTML / CSS / JavaScript
-Chart.js for visualization
+## How it works
 
-Core Components
-MainActivity
-Handles permissions, WebView initialization, and SMS receivers.
-ParserEngine
-Extracts financial data from SMS messages using pattern matching.
-DatabaseManager
-SQLite database layer for transactions, budgets, categories, merchant rules, and savings goals.
-AnalyticsEngine
-Generates financial insights such as:
-totals
-category breakdown
-spending trends
-budget analysis
-spending projections
-WebAppInterface
-Bridge between Android backend and Web UI.
-Screens
+```text
+Bank SMS -> local parser -> transaction review -> SQLite ledger -> on-device insights
+```
 
-SpendMind includes multiple views:
-Dashboard
-Income
-Expenses
-Savings
-Category charts
-Spending trends
-Transactions
-Transaction list
-Filters by time period
-Edit / manual transactions
-Budgets
-Category budgets
-Progress tracking
-Over-limit alerts
-Savings
-Financial goal tracking
-Analytics
-Spending patterns
-Trend analysis
-Settings
-Categories
-Merchant rules
-Budgets
-Savings goals
+The application does not connect directly to bank accounts. Accuracy depends on the available alerts and recognized formats; uncertain entries require manual review. Investment contributions are not live portfolio values.
 
-Why This Project Exists
-Banks already send users all their financial activity through SMS.
-The problem is that this information is unstructured and difficult to interpret.
-SpendMind explores how these signals can be transformed into meaningful financial insights about spending behavior.
-Understanding financial patterns helps users make better financial decisions.
+## Try the app
 
-Installation
-Download the APK from the Releases section and install it on an Android device.
-Due to Google Play policies regarding SMS permissions, this project is distributed as an open-source APK rather than through the Play Store.
-Project Status
-Active personal project exploring financial data analysis from SMS-based signals.
+- **Current native build:** follow the Gradle build instructions in the [development branch](https://github.com/RANJITH12022004/spendmind/tree/rox/prd-development).
+- **Original v1 APK:** [Spend Mind.apk](./Spend%20Mind.apk) is checked in on this branch. The v1 source files are retained as an earlier snapshot rather than a complete Gradle project.
 
-Future improvements may include:
-duplicate transaction detection
-subscription detection
-export options
-advanced spending predictions
+The app requires Android SMS permission for automatic tracking. A debug APK may use a different signing key from another installed build; do not uninstall a version containing data you need just to test it. This is a personal development project with local/sideloaded testing, not a claim of Google Play approval.
 
-License
-MIT License
-
-Author
-Ranjith Kumar Dasari.
-Electrical & Electronics Engineering
- Software Engineer
+Built by Ranjith Kumar Dasari.
