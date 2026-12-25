@@ -52,4 +52,27 @@ public class SmsParserTest {
         SmsParser.Result r=SmsParser.parse("VM-SBIUPI","Dear Customer, your Ac X4567 credited by INR 25,000.00 on 25Dec from SALARY. Avl Bal Rs.55,000.00");
         assertEquals(Long.valueOf(2500000),r.amount);assertEquals("Salary",r.category);assertEquals("CREDIT",r.direction);
     }
+    @Test public void signedBankBalancesNeverBecomePositive(){
+        String[] negative={"Avl Bal -Rs.500.00","Avl Bal Rs.-500.00","Avl Bal: -500.00","Avl Bal ₹−500.00"};
+        for(String suffix:negative){
+            SmsParser.Result r=SmsParser.parse("VM-SBIUPI","Rs.100.00 debited from A/c XX1234. "+suffix);
+            assertEquals(suffix,Long.valueOf(-50000),r.balance);
+            assertEquals(suffix,Long.valueOf(10000),r.amount);
+        }
+        for(String suffix:new String[]{"Avl Bal Rs.500.00","Avl Bal: +Rs.500.00"}){
+            SmsParser.Result r=SmsParser.parse("VM-SBIUPI","Rs.100.00 debited from A/c XX1234. "+suffix);
+            assertEquals(Long.valueOf(50000),r.balance);
+            assertEquals(Long.valueOf(10000),r.amount);
+        }
+    }
+    @Test public void signedBalanceOnlyIsNotTransaction(){
+        SmsParser.Result r=SmsParser.parse("VM-SBIUPI","A/c XX1234 Avl Bal -Rs.500.00");
+        assertEquals(Long.valueOf(-50000),r.balance);assertFalse(r.actionable());
+    }
+    @Test public void negativeOrAmbiguousLimitsDoNotBecomePositive(){
+        for(String suffix:new String[]{"Available limit -Rs.500.00","Available limit -Rs.-500.00"}){
+            SmsParser.Result r=SmsParser.parse("VM-HDFCBK","Credit card ending 1234 used for Rs.100.00. "+suffix);
+            assertNull(r.availableCredit);assertNull(r.balance);assertEquals(Long.valueOf(10000),r.amount);
+        }
+    }
 }

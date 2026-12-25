@@ -20,7 +20,7 @@ public final class SmsParser {
     private static final String NUMBER="([0-9][0-9,]*(?:\\.[0-9]{1,2})?)";
     private static final String CURRENCY="(?:INR\\.?|RS\\.?|₹)\\s*";
     private static final Pattern MONEY=Pattern.compile("(?i)"+CURRENCY+NUMBER);
-    private static final Pattern BALANCE=Pattern.compile("(?i)(?:av(?:ai)?l(?:able)?\\.?\\s*(?:bal(?:ance)?|limit)|a/?c\\s*bal(?:ance)?|(?:closing|current|remaining|new|available|total available|outstanding)\\s*bal(?:ance)?|bal(?:ance)?\\s*(?:is|:|=)?)\\s*[:=.-]?\\s*(?:is\\s*)?"+"(?:"+CURRENCY+")?"+NUMBER);
+    private static final Pattern BALANCE=Pattern.compile("(?i)(?:av(?:ai)?l(?:able)?\\.?\\s*(?:bal(?:ance)?|limit)|a/?c\\s*bal(?:ance)?|(?:closing|current|remaining|new|available|total available|outstanding)\\s*bal(?:ance)?|bal(?:ance)?\\s*(?:is|:|=)?)\\s*[:=.]?\\s*(?:is\\s*)?"+"([+−-]?)\\s*(?:"+CURRENCY+"([+−-]?)\\s*)?"+NUMBER);
     private static final Pattern ACCOUNT=Pattern.compile("(?i)(?:a\\s*/?\\s*c(?:count)?|acct|account|card|ending(?:\\s+in)?|xx+|\\*{2,})\\s*(?:no\\.?|number|ending(?:\\s+in)?|number ending|[:.-])*\\s*(?:[xX*•\\s-]*)([0-9]{4})(?![0-9])");
     private static final Pattern REF=Pattern.compile("(?i)(?:UPI\\s*(?:ref(?:erence)?|txn\\s*(?:id|no)?)|UTR|RRN|IMPS\\s*(?:ref|txn)?|ref(?:erence)?(?:\\s*(?:no|id))?|txn(?:\\s*(?:id|no))?)\\s*[:#.-]?\\s*([A-Z0-9]{6,})");
     private static final Pattern MERCHANT=Pattern.compile("(?i)\\b(?:at|towards|to|from|via)\\s+([A-Za-z0-9][A-Za-z0-9 .&'_-]{1,45})(?=\\s+(?:on|ref|upi ref|txn|avl|bal|available|using|via|dated|a/c|account)\\b|[;,.]|$)");
@@ -29,6 +29,14 @@ public final class SmsParser {
     private static Long paise(String n){
         try { BigDecimal v=new BigDecimal(n.replace(",","")); if(v.signum()<0||v.compareTo(new BigDecimal("1000000000000"))>=0)return null;
             return v.movePointRight(2).setScale(0,RoundingMode.UNNECESSARY).longValueExact(); }catch(Exception e){return null;}
+    }
+    // A bank balance can be negative. Never interpret its sign as punctuation.
+    private static Long signedBalance(Matcher m){
+        String before=m.group(1), after=m.group(2);
+        if(!before.isEmpty() && after!=null && !after.isEmpty())return null;
+        String sign=!before.isEmpty()?before:after;
+        Long amount=paise(m.group(3));
+        return amount==null?null:("-".equals(sign)||"−".equals(sign))?-amount:amount;
     }
     private static String bank(String sender,String text){
         String t=(sender+" "+text).toUpperCase(Locale.ROOT);
@@ -61,7 +69,7 @@ public final class SmsParser {
         Matcher a=ACCOUNT.matcher(t);if(a.find())r.last4=a.group(1);
         Matcher ref=REF.matcher(t);if(ref.find())r.reference=ref.group(1).toUpperCase(Locale.ROOT);
         Matcher b=BALANCE.matcher(t);int balanceStart=-1,balanceEnd=-1;
-        if(b.find()){r.balance=paise(b.group(1));balanceStart=b.start();balanceEnd=b.end();if(r.kind.equals("CARD")&&has(b.group(),"available|avl|avail|limit")){r.availableCredit=r.balance;r.balance=null;}}
+        if(b.find()){r.balance=signedBalance(b);balanceStart=b.start();balanceEnd=b.end();if(r.kind.equals("CARD")&&has(b.group(),"available|avl|avail|limit")){r.availableCredit=r.balance!=null&&r.balance>=0?r.balance:null;r.balance=null;}}
         Matcher m=MONEY.matcher(t);int best=-999;
         while(m.find()){
             if(m.start()>=balanceStart&&m.start()<balanceEnd)continue;
