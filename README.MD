@@ -1,41 +1,37 @@
-# SpendMind 2.0
+# SpendMind 2.1
 
-An Android-native, private financial ledger for Indian bank and card SMS. No online account, bank credentials, remote model or network connection is required. Each financial message is retained locally for traceability. This is a clean 2.0 rebuild; the original v1 sources and APK remain on `main` until the development branch is reviewed.
+A native Android personal-finance ledger built around Indian bank and card SMS. Transactions, account history and analytics stay local; the app has no Internet permission or online account requirement.
 
-## What changed
+## What it does
 
-* **Reliable imports:** a complete, repeatable inbox scan (no 500-message cap), multipart incoming SMS, sender-aware bank identification, rupee/INR/comma parsing, masked bank/card accounts, UPI/NEFT/IMPS/RTGS/card/ATM channels, original reference and balances. OTPs and promotions are ignored; failed and pending alerts are traced, not counted as settled transactions. Uncertain directions/amounts are reviewed rather than guessed.
-* **Review inbox:** unclear incoming transactions show an in-app dialog when SpendMind is open, and a privacy-preserving Android notification when it is in the background. Notifications open the transaction/category form; full historical scans do not spam notifications. Confirm category, merchant, direction and account; optionally learn a merchant category locally.
-* **Unified ledger:** separate per-bank masked accounts, credit cards and manually added cash/wallet accounts. Filter by account, period, merchant, category and payment channel. Each transaction opens its original SMS; repeated alerts with the same strong reference are linked without double-counting. Strong matching between owned accounts uses the same reference, amount and opposing directions. Ambiguous transfer matches require confirmation.
-* **Balances:** bank-reported and manual snapshots, estimates from subsequent known-direction records, separate credit-card outstanding and reported available credit. Missing or stale snapshots are clearly labelled. This is not live bank connectivity: it cannot guarantee complete account balances when SMS alerts are missing.
-* **Insights:** category and channel breakdowns, income sources, budgets and savings goals, deterministic roast cards and redacted PNG sharing. No raw SMS, account digits or exact amounts appear in share cards.
-* **Design:** a lightweight native interface with four tabs, readable typography and system dialogs. No WebView, internet permission, cloud backup or analytics SDK.
+- **Unified ledger:** bank accounts, credit cards and manual cash/wallet entries; merchant, category, period and account filters.
+- **SMS import:** full inbox scan and live alerts with source-message tracing, deduplication and manual review when amounts or categories are uncertain.
+- **Accounts:** reported balance snapshots, subsequent estimates, transfer matching and separate credit-card outstanding/available credit.
+- **Spending intelligence:** category and merchant habits, actionable roast cards, budgets and savings goals. Investment contributions, insurance, fuel, repayments and cash movement are handled separately where identified.
+- **Native UI:** restrained monochrome interface with a licensed Doto display font; no WebView or cloud analytics.
 
-## Build
+```text
+Bank SMS -> parser -> SQLite ledger -> category/account review -> native UI and insights
+```
 
-Install Android Studio, JDK 17, Android SDK 35 and Build Tools 35.0.0. Open this repository as a Gradle project and run:
+## Build and verify
+
+Requires JDK 17, Android SDK 35 and Build Tools 35.0.0.
 
 ```sh
 ./gradlew :app:assembleDebug :app:testDebugUnitTest
 ```
 
-On Windows use `gradlew.bat`. The debug APK is `app/build/outputs/apk/debug/app-debug.apk`. A signed production release must use the owner's release key. A separately debug-signed APK may require uninstalling v1 if it was signed with another key (the user accepted a clean 2.0 dataset).
+On Windows, use `gradlew.bat`. The debug APK is `app/build/outputs/apk/debug/app-debug.apk`.
 
-## Test on a phone
+**Verification:** [25 automated tests](https://github.com/RANJITH12022004/spendmind/actions/runs/51809691069) and an [Android emulator integration run](https://github.com/RANJITH12022004/spendmind/actions/runs/51810835394) using 28 synthetic SMS across six banks. Re-importing the inbox twice added no duplicate transactions, while genuine repeat payments stayed separate. The emulator also exercised live category prompts and negative balances.
 
-1. Install on Android 7+ (API 24+). Open and enable SMS permissions; grant notification permission for category alerts.
-2. Import history. Check scan counts, review uncertain messages and verify a few source traces against your SMS app.
-3. Add/rename accounts as needed, verify their latest reported balance, and set manual balances only when known.
-4. Confirm one unclear transaction; choose its category and account, and test that repeated import does not add another transaction.
-5. Send a test bank-format SMS on a test device, foreground and background; confirm the category prompt and notification deep link.
-6. Match both sides of a self-transfer and verify analytics exclude it; confirm a refund stays separate from income.
-7. Open Insights to generate and share a roast image, check the recipient preview excludes private financial details.
+Install on Android 7+ and grant SMS permissions for automatic tracking. Notification permission enables review alerts. Check import counts, confirm unclear categories and compare reported balances to your source SMS before relying on them.
 
-The parser uses deterministic heuristics. Banks can change their SMS format, and Android delivery/notification policies vary. The app intentionally keeps ambiguous financial alerts for manual review. SMS permissions have restricted distribution requirements on Google Play; this development build is intended for local/sideloaded testing, not a claim of Play Store approval.
+## Limitations
 
-## v2.1 development
-- Native black/white/red interface with Doto (SIL Open Font License); original SpendMind visual identity, not affiliated with Nothing.
-- Account, card, savings, investment, and cash movements are separated from consumption. Insurance/fuel and common Indian merchant categories use local rules. Investment figures are recorded contributions/withdrawals, not market value or profit.
-- Behavior-based roasts use confirmed discretionary spending, merchant frequency and budgets, with a specific corrective action.
-- Inbox import matches the provider row ID and one-to-one live delivery copies; v2 schema migration preserves existing records. Earlier historical duplicates are not silently deleted.
-- No Internet permission or external analysis. Use only synthetic data in public demonstrations.
+This is a local development build, not a live bank connection or a portfolio valuation service. Missing or changed bank messages can reduce completeness. The parser uses deterministic rules; it does not silently resolve unclear records. An APK signed with a different key cannot update another signing identity in place; preserve existing data before testing.
+
+SMS permissions are subject to distribution policies; the project is intended for local testing, not a claim of Play Store approval.
+
+Built by Ranjith Kumar Dasari.
