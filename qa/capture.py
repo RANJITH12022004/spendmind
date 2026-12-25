@@ -36,7 +36,7 @@ def tap_text(target, contains=False, desc=False, optional=False):
     root = dump()
     for node in root.iter("node"):
         v = node.get("content-desc" if desc else "text", "")
-        if (target in v if contains else target == v) and node.get("bounds"):
+        if (target.casefold() in v.casefold() if contains else target.casefold() == v.casefold()) and node.get("bounds"):
             bounds = [int(i) for i in re.findall(r"\d+", node.get("bounds"))]
             if len(bounds) == 4 and bounds[2] > bounds[0] and bounds[3] > bounds[1]:
                 shell("input", "tap", str((bounds[0]+bounds[2])//2), str((bounds[1]+bounds[3])//2))
@@ -72,7 +72,27 @@ def screenshot(name, expected=None):
     report["captures"].append({"filename":name+".png","visible_text":texts})
     print("Captured", name, texts[:6], flush=True)
 
+def close_reviews(capture_first=False):
+    for i in range(10):
+        texts=[n.get("text","") for n in dump().iter("node")]
+        if "Review transaction" in texts or "Transaction details" in texts:
+            if capture_first and not (out/"07-review-dialog.png").exists():
+                screenshot("07-review-dialog","Review transaction")
+            if not tap_text("Later",optional=True):
+                back()
+        elif "Review SMS" in texts:
+            if capture_first and not (out/"17-missing-amount-review.png").exists():
+                screenshot("17-missing-amount-review","Review SMS")
+            if not tap_text("Cancel",optional=True):
+                back()
+        elif "History imported" in texts or "Import incomplete" in texts:
+            tap_text("Done",optional=True)
+        else:
+            break
+        wait(.5)
+
 def nav(name):
+    close_reviews()
     if not tap_text(name, desc=True, optional=True):
         if not tap_text(name+", selected", desc=True, optional=True):
             tap_text(name)
@@ -123,6 +143,7 @@ try:
     wait(4)
     shell("am","start","-W","-n",activity)
     wait(2)
+    close_reviews(capture_first=True)
     # Import from the actual emulator inbox even if live receiver had already ingested alerts.
     if tap_text("Import history",optional=True):
         if tap_text("Import",optional=True):
@@ -130,6 +151,7 @@ try:
                 wait(1)
                 if tap_text("Done",optional=True):
                     break
+    close_reviews(capture_first=True)
     nav("Overview")
     screenshot("02-overview","Recorded income")
     swipe()
@@ -143,8 +165,9 @@ try:
         screenshot("06-review-queue")
         # Scroll to first visible review row.
         if seek("Needs review",optional=True,max_scroll=3):
-            screenshot("07-review-dialog","Review transaction")
-            back()
+            if any("Review transaction" == n.get("text","") for n in dump().iter("node")):
+                screenshot("07-review-dialog","Review transaction")
+                close_reviews()
         nav("Ledger")
     nav("Overview")
     if seek("Message trace",optional=True,max_scroll=3):
