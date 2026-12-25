@@ -39,13 +39,18 @@ public final class SmsParser {
         return amount==null?null:("-".equals(sign)||"−".equals(sign))?-amount:amount;
     }
     private static String bank(String sender,String text){
-        String t=(sender+" "+text).toUpperCase(Locale.ROOT);
+        String t=text.toUpperCase(Locale.ROOT);
         String[][] rules={{"Bank of Baroda","BANK OF BARODA|BOB|BARODA|BOBSMS"},{"SBI","STATE BANK|SBI|SBIN"},{"HDFC","HDFC"},{"ICICI","ICICI"},{"Axis Bank","AXIS"},{"Kotak","KOTAK|KMBL"},{"PNB","PUNJAB NATIONAL|PNB"},{"Canara Bank","CANARA|CANBNK"},{"Union Bank","UNION BANK|UBIN"},{"IDFC FIRST","IDFC"},{"IndusInd","INDUSIND|INDBNK"},{"Federal Bank","FEDERAL|FEDBNK"},{"YES Bank","YES BANK|YESBNK"},{"IDBI","IDBI"},{"Bank of India","BANK OF INDIA|BOI"},{"Indian Bank","INDIAN BANK|INDBNK"},{"RBL Bank","RBL"},{"AU Small Finance","AU BANK|AUBANK"},{"Standard Chartered","STANDARD CHARTERED|SCBANK"},{"HSBC","HSBC"},{"Citibank","CITIBANK|CITIBK"},{"American Express","AMEX|AMERICAN EXPRESS"},{"Paytm Payments Bank","PAYTM PAYMENTS BANK|PAYTMB"},{"Airtel Payments Bank","AIRTEL PAYMENTS BANK|AIRBNK"},{"Jio Payments Bank","JIO PAYMENTS BANK"}};
-        for(String[] r:rules)if(has(t,"(?:^|[^A-Z])(?:"+r[1]+")(?:$|[^A-Z]|SMS|BK|BNK|TXN|UPI)"))return r[0];
-        // Common registered sender IDs are often concatenated (HDFCBK, ICICIT, SBIUPI).
+        // Registered sender IDs take precedence over merchant/bank names in message text.
         String s=sender.toUpperCase(Locale.ROOT);
+        for(String[] r:rules)if(has(s,"(?:^|[^A-Z])(?:"+r[1]+")(?:$|[^A-Z]|SMS|BK|BNK|TXN|UPI)"))return r[0];
         for(String[] r:rules)for(String p:r[1].split("\\|"))if(p.length()>=3&&!p.contains(" ")&&s.contains(p))return r[0];
-        return "Unknown";
+        String match="Unknown";int first=Integer.MAX_VALUE;
+        for(String[] r:rules){
+            Matcher m=Pattern.compile("(?:^|[^A-Z])(?:"+r[1]+")(?:$|[^A-Z]|SMS|BK|BNK|TXN|UPI)").matcher(t);
+            if(m.find()&&m.start()<first){first=m.start();match=r[0];}
+        }
+        return match;
     }
     public static Result parse(String sender,String body){
         Result r=new Result(); if(body==null||body.trim().isEmpty())return r;
@@ -102,12 +107,17 @@ public final class SmsParser {
             if(specific.find())r.merchant=specific.group(1).trim();else {Matcher merchant=MERCHANT.matcher(t);if(merchant.find())r.merchant=merchant.group(1).trim();}
             if(has(r.merchant,"(?i)^(?:your|a/c|account|card|upi reference|neft|imps|rtgs)\\b"))r.merchant="";
         }
-        String merchantLower=r.merchant.toLowerCase(Locale.ROOT);
+        if(has(r.merchant,"(?i)^(?:upi|neft|imps|rtgs|ref|txn|avl|balance|using|via)(?:\\b|$)"))r.merchant="";
         if(r.category.isEmpty()){
-            if(has(merchantLower,"swiggy|zomato|restaurant|cafe|coffee|dominos"))r.category="Food";
-            else if(has(merchantLower,"uber|ola|rapido|irctc|redbus|petrol|fuel|hpcl|iocl"))r.category="Transport";
-            else if(has(merchantLower,"amazon|flipkart|myntra|ajio|meesho"))r.category="Shopping";
-            else if(has(merchantLower,"netflix|spotify|youtube|hotstar|primevideo"))r.category="Subscriptions";
+            if(r.direction.equals(CREDIT)&&has(withoutInstrument,"\\bsalary\\b|\\bpayroll\\b"))r.category="Salary";
+            else {
+                MerchantClassifier.Match match=MerchantClassifier.classify(r.merchant,t);
+                if(!match.category.isEmpty()){
+                    // Preserve the VPA/source in raw message trace; use canonical brand for habit grouping.
+                    if(!match.merchant.isEmpty() && !r.merchant.contains("@"))r.merchant=match.merchant;
+                    r.category=match.category;
+                }
+            }
         }
         r.transferHint=r.transferHint||has(lower,"self transfer|own account|own a/c|self a/c|credit[ -]?card (?:bill|payment)");
         r.review=r.actionable()&&(r.direction.equals(UNKNOWN)||r.bank.equals("Unknown")||r.last4.isEmpty()||r.category.isEmpty()||r.direction.equals(PAYMENT)||r.transferHint);

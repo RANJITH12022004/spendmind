@@ -19,7 +19,7 @@ public final class SmsReceiver extends BroadcastReceiver {
         WORK.execute(()->{try(Ledger ledger=new Ledger(app)){
             StringBuilder body=new StringBuilder();for(SmsMessage piece:pieces)if(piece!=null&&piece.getMessageBody()!=null)body.append(piece.getMessageBody());
             if(pieces[0]==null)return;
-            Ledger.Ingest result=ledger.ingest(pieces[0].getOriginatingAddress(),body.toString(),pieces[0].getTimestampMillis());
+            Ledger.Ingest result=ledger.ingestLive(pieces[0].getOriginatingAddress(),body.toString(),pieces[0].getTimestampMillis(),System.currentTimeMillis());
             if(result.needsReview)notifyReview(app,result.transactionId,0L);else if(result.needsMessageReview)notifyReview(app,0L,result.messageId);
             app.sendBroadcast(new Intent(CHANGED).setPackage(app.getPackageName()).putExtra("reviewId",result.needsReview?result.transactionId:0L).putExtra("messageId",result.needsMessageReview?result.messageId:0L));
         }finally{pending.finish();}});

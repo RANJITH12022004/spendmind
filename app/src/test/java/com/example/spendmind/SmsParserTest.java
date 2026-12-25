@@ -75,4 +75,22 @@ public class SmsParserTest {
             assertNull(r.availableCredit);assertNull(r.balance);assertEquals(Long.valueOf(10000),r.amount);
         }
     }
+
+    @Test public void merchantTaxonomyPrioritizesGroceriesAndSpecificBrands(){
+        String[][] cases={{"Swiggy","Food"},{"Zomato","Food"},{"Swiggy Instamart","Groceries"},{"Blinkit","Groceries"},{"Zepto","Groceries"},{"DMart","Groceries"},{"BigBasket","Groceries"},{"Amazon","Shopping"},{"Flipkart","Shopping"},{"Amazon Prime","Subscriptions"},{"HPCL","Fuel"},{"IndianOil","Fuel"},{"Care Health insurance premium","Insurance"},{"Groww SIP","Investment"},{"Zerodha stock trade","Investment"},{"Fixed deposit","Savings"}};
+        for(String[] x:cases){
+            SmsParser.Result r=SmsParser.parse("VM-HDFCBK","HDFC Bank A/c XX1234 debited Rs.650 at "+x[0]+" on 25 Dec. Avl Bal Rs.9000");
+            assertEquals(x[0],x[1],r.category);assertEquals(x[0],"DEBIT",r.direction);
+        }
+    }
+    @Test public void investmentInflowAndSalaryViaNeftAreClassifiedIndependentlyOfChannel(){
+        SmsParser.Result r=SmsParser.parse("VM-SBIUPI","SBI A/c XX1234 credited Rs.2500 from Groww via NEFT. Avl Bal Rs.3000");
+        assertEquals("CREDIT",r.direction);assertEquals("Investment",r.category);assertEquals("NEFT",r.channel);
+        r=SmsParser.parse("VM-SBIUPI","SBI A/c XX1234 credited Rs.35000 from SALARY via NEFT. Avl Bal Rs.45000");
+        assertEquals("Salary",r.category);assertEquals("NEFT",r.channel);
+    }
+    @Test public void paymentChannelDoesNotInventMerchantOrPurpose(){
+        SmsParser.Result r=SmsParser.parse("VM-SBIUPI","SBI A/c XX1234 debited Rs.250 via UPI Ref 234567891234. Avl Bal Rs.3000");
+        assertTrue(r.review);assertEquals("",r.category);assertEquals("",r.merchant);
+    }
 }
