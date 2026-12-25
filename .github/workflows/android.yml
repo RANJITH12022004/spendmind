@@ -1,54 +1,23 @@
 name: Android CI
-
-# This repo ships source + a prebuilt APK (not a full Gradle Android project:
-# no gradlew, settings.gradle, or version catalogs). Validate shipped assets
-# instead of running ./gradlew build.
-
 on:
   push:
-    branches: [ "main" ]
+    branches: [ main, 'rox/**' ]
   pull_request:
-    branches: [ "main" ]
+    branches: [ main ]
   workflow_dispatch:
-
 jobs:
-  validate:
+  build:
     runs-on: ubuntu-latest
-    timeout-minutes: 5
     steps:
       - uses: actions/checkout@v4
-
-      - name: Verify core Android / web assets
-        run: |
-          set -euo pipefail
-          required=(
-            "AndroidManifest.xml"
-            "MainActivity.java"
-            "DatabaseManager.java"
-            "ParserEngine.java"
-            "AnalyticsEngine.java"
-            "Models.java"
-            "activity_main.xml"
-            "index.html"
-            "app.js"
-            "Spend Mind.apk"
-          )
-          missing=0
-          for f in "${required[@]}"; do
-            if [ ! -f "$f" ]; then
-              echo "::error::Missing required file: $f"
-              missing=1
-            else
-              echo "OK: $f"
-            fi
-          done
-          if [ "$missing" -ne 0 ]; then
-            exit 1
-          fi
-          apk_size=$(wc -c < "Spend Mind.apk")
-          echo "APK size: ${apk_size} bytes"
-          if [ "$apk_size" -lt 1000 ]; then
-            echo "::error::Spend Mind.apk looks empty or corrupt"
-            exit 1
-          fi
-          echo "Asset validation passed."
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+      - run: sdkmanager 'platforms;android-35' 'build-tools;35.0.0'
+      - run: ./gradlew :app:assembleDebug :app:testDebugUnitTest --no-daemon
+      - uses: actions/upload-artifact@v4
+        with:
+          name: spendmind-debug
+          path: app/build/outputs/apk/debug/app-debug.apk
