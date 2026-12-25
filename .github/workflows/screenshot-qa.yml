@@ -1,4 +1,4 @@
-name: Capture actual APK screenshots
+name: Validate redesigned SpendMind APK
 on:
   push:
     branches: ['qa/spendmind-screenshots-20261225']
@@ -8,14 +8,14 @@ permissions:
 jobs:
   capture:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
         with:
           name: spendmind-debug
           path: apk
-          run-id: 51802048352
+          run-id: 51809691069
           github-token: ${{ secrets.GITHUB_TOKEN }}
       - name: Verify exact build
         run: |
@@ -45,6 +45,6 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: spendmind-real-android-screens
+          name: spendmind-v21-android-screens
           path: screenshots/
           if-no-files-found: error

@@ -1,5 +1,5 @@
 """Capture real Android screen pixels from the exact existing SpendMind APK."""
-import subprocess, sys, time, pathlib, re, xml.etree.ElementTree as ET, json
+import subprocess, sys, time, pathlib, re, xml.etree.ElementTree as ET, json, sqlite3, tempfile
 
 out = pathlib.Path("screenshots")
 out.mkdir(exist_ok=True)
@@ -63,7 +63,7 @@ def seek(target, optional=False, max_scroll=8):
 def screenshot(name, expected=None):
     root=dump()
     texts=[n.get("text","") for n in root.iter("node") if n.get("text")]
-    if expected and not any(expected in t for t in texts):
+    if expected and not any(expected.casefold() in t.casefold() for t in texts):
         raise RuntimeError(f"{name}: missing expected visible text {expected}: {texts}")
     png = adb("exec-out", "screencap", "-p")
     if not png.startswith(b"\x89PNG\r\n\x1a\n"):
@@ -73,7 +73,7 @@ def screenshot(name, expected=None):
     print("Captured", name, texts[:6], flush=True)
 
 def close_reviews(capture_first=False):
-    for i in range(10):
+    for i in range(25):
         texts=[n.get("text","") for n in dump().iter("node")]
         if "Review transaction" in texts or "Transaction details" in texts:
             if capture_first and not (out/"07-review-dialog.png").exists():
@@ -116,6 +116,19 @@ fixtures = [
 ("5550103","Axis Bank credit card ending 3303 statement generated. Payment due INR 2400 on 12 Jan"),
 ("5550105","HDFC Bank A/c XX5505 debited Rs.1200 via UPI Ref 912345670009. Avl Bal Rs.27450"),
 ("5550104","Canara Bank A/c XX4404 transaction of Rs.499 via UPI Ref 912345670010. Avl Bal Rs.19001"),
+("5550101","SBI A/c XX1101 debited Rs.620 to Swiggy via UPI Ref 912345670021. Avl Bal Rs.40600"),
+("5550101","SBI A/c XX1101 debited Rs.540 to Swiggy via UPI Ref 912345670022. Avl Bal Rs.40060"),
+("5550106","Bank of Baroda A/c XX6606 debited Rs.450 to Zomato via UPI Ref 912345670023. Avl Bal Rs.8500"),
+("5550105","HDFC Bank A/c XX5505 debited Rs.965 to Swiggy Instamart via UPI Ref 912345670024. Avl Bal Rs.26485"),
+("5550106","Bank of Baroda A/c XX6606 debited Rs.1500 to Flipkart via UPI Ref 912345670025. Avl Bal Rs.7000"),
+("5550102","IndusInd A/c XX2202 debited Rs.1200 at HPCL via card. Avl Bal Rs.14550"),
+("5550104","Canara Bank A/c XX4404 debited Rs.2400 Care Health insurance premium. Avl Bal Rs.16601"),
+("5550105","HDFC Bank A/c XX5505 debited Rs.3000 to Groww SIP via UPI Ref 912345670026. Avl Bal Rs.23485"),
+("5550105","HDFC Bank A/c XX5505 debited Rs.1500 to Zerodha stock trade via IMPS Ref 912345670027. Avl Bal Rs.21985"),
+("5550105","HDFC Bank A/c XX5505 credited Rs.700 from Groww via NEFT. Avl Bal Rs.22685"),
+("5550105","HDFC Bank A/c XX5505 debited Rs.1000 for recurring deposit. Avl Bal Rs.21685"),
+("5550106","Bank of Baroda A/c XX6606 debited Rs.60 at Blinkit via UPI."),
+("5550106","Bank of Baroda A/c XX6606 debited Rs.60 at Blinkit via UPI."),
 ("5550102","IndusInd A/c XX2202 debited Rs.100 via UPI Ref 912345670011. Avl Bal -Rs.500.00"),
 ("5550101","SBI A/c XX1101 was debited. Contact your bank for details."),
 ]
@@ -125,6 +138,44 @@ def send_sms(sender, body):
         raise RuntimeError(response)
     report["messages"].append({"fictional_sender":sender,"body":body,"emulator_reply":response.strip()})
     wait(1.5)
+
+def snapshot(label):
+    with tempfile.TemporaryDirectory() as tmp:
+        path=pathlib.Path(tmp)/"ledger.db"
+        path.write_bytes(adb("exec-out","run-as",pkg,"cat","databases/spendmind_v2.db"))
+        for suffix in ("-wal","-shm"):
+            data=adb("exec-out","run-as",pkg,"cat","databases/spendmind_v2.db"+suffix,check=False)
+            if data and not data.startswith(b"cat:"):
+                pathlib.Path(str(path)+suffix).write_bytes(data)
+        con=sqlite3.connect(path)
+        q=lambda sql:con.execute(sql).fetchall()
+        d={"label":label,"messages":q("SELECT COUNT(*) FROM messages")[0][0],
+           "transactions":q("SELECT COUNT(*) FROM tx")[0][0],
+           "inbox_linked":q("SELECT COUNT(*) FROM messages WHERE inbox_id IS NOT NULL")[0][0],
+           "live_seen":q("SELECT COUNT(*) FROM messages WHERE live_seen=1")[0][0],
+           "aggregates":q("SELECT direction, category, COUNT(*), SUM(amount) FROM tx GROUP BY direction,category ORDER BY direction,category"),
+           "accounts":q("SELECT bank,kind,last4 FROM accounts ORDER BY bank"),
+           "negative_snapshot":q("SELECT COUNT(*) FROM snapshots WHERE amount<0")[0][0],
+           "repeat_blinkit":q("SELECT COUNT(*) FROM tx WHERE merchant='Blinkit' AND amount=6000")[0][0]}
+        con.close()
+    report.setdefault("db_checks",[]).append(d)
+    print("DB CHECK",json.dumps(d,ensure_ascii=False),flush=True)
+    return d
+
+def import_once(name):
+    nav("Overview")
+    if not seek("Import history",max_scroll=8):raise RuntimeError("Import button missing")
+    tap_text("Import")
+    for _ in range(20):
+        wait(1)
+        texts=[n.get("text","") for n in dump().iter("node")]
+        if "History imported" in texts:
+            screenshot(name,"History imported")
+            tap_text("Done")
+            return
+        if "Import incomplete" in texts:
+            raise RuntimeError("Import incomplete: "+str(texts))
+    raise RuntimeError("Import never completed")
 
 try:
     print(adb("install","-g",sys.argv[1]).decode(),flush=True)
@@ -136,7 +187,7 @@ try:
     shell("input","keyevent","82")
     shell("am","start","-W","-n",activity)
     wait(2)
-    screenshot("01-empty-overview","Your money.")
+    screenshot("01-empty-overview","OVERVIEW")
     shell("input","keyevent","3")
     for sender,body in fixtures:
         send_sms(sender,body)
@@ -144,18 +195,28 @@ try:
     shell("am","start","-W","-n",activity)
     wait(2)
     close_reviews(capture_first=True)
-    # Import from the actual emulator inbox even if live receiver had already ingested alerts.
-    if tap_text("Import history",optional=True):
-        if tap_text("Import",optional=True):
-            for _ in range(15):
-                wait(1)
-                if tap_text("Done",optional=True):
-                    break
-    close_reviews(capture_first=True)
+    baseline=snapshot("live only")
+    import_once("03a-first-import")
+    wait(1)
+    first=snapshot("after first history import")
+    import_once("03b-second-import")
+    wait(1)
+    second=snapshot("after second history import")
+    if (first["messages"],first["transactions"],first["aggregates"]) != (second["messages"],second["transactions"],second["aggregates"]):
+        raise RuntimeError("Repeated import changed ledger")
+    report["dedup_pass"]=first["messages"]==baseline["messages"] and first["transactions"]==baseline["transactions"] and first["aggregates"]==baseline["aggregates"]
+    report["genuine_repeat_pass"]=second["repeat_blinkit"]==2
+    report["six_banks_pass"]=len({a[0] for a in second["accounts"]})==6
+    report["signed_balance_pass"]=second["negative_snapshot"]>0
+    cats={a[1] for a in second["aggregates"]}
+    report["categories_pass"]=set(["Food","Groceries","Shopping","Fuel","Insurance","Investment","Savings","Salary","Transfer","Cash"]).issubset(cats)
+    print("INTEGRATION ASSERTIONS",json.dumps({k:v for k,v in report.items() if k.endswith("_pass")}),flush=True)
     nav("Overview")
-    screenshot("02-overview","Recorded income")
+    screenshot("02-overview","RECORDED SPENDING")
     swipe()
-    screenshot("03-overview-account-summary")
+    screenshot("03-overview-finance")
+    swipe()
+    screenshot("03c-overview-account-summary")
     nav("Ledger")
     screenshot("04-ledger","Ledger")
     swipe()
@@ -170,12 +231,12 @@ try:
                 close_reviews()
         nav("Ledger")
     nav("Overview")
-    if seek("Message trace",optional=True,max_scroll=3):
+    if seek("Message trace",optional=True,max_scroll=6):
         screenshot("08-sms-trace","Financial message trace")
         back()
     nav("Accounts")
     screenshot("09-accounts-top","Accounts")
-    for i in range(1,5):
+    for i in range(1,3):
         swipe()
         screenshot(f"10-accounts-scroll-{i}")
     nav("Accounts")
@@ -184,11 +245,14 @@ try:
         back()
     nav("Insights")
     screenshot("12-insights","Insights")
-    for i in range(1,5):
+    for i in range(1,9):
         swipe()
         screenshot(f"13-insights-scroll-{i}")
-        if any("SPENDMIND / MONEY ROAST" in t for t in report["captures"][-1]["visible_text"]):
+        if any("SPEND CHECK" in t for t in report["captures"][-1]["visible_text"]):
             report["roast_visible"]=True
+            if any("confirmed Swiggy purchases" in t or "confirmed Zomato purchases" in t for t in report["captures"][-1]["visible_text"]):
+                report["habit_roast_visible"]=True
+            if any("Manage budgets & goals" in t for t in report["captures"][-1]["visible_text"]):break
     nav("Insights")
     if seek("Manage budgets & goals",optional=True,max_scroll=8):
         screenshot("14-budgets-and-goals","Plan")
@@ -206,6 +270,9 @@ try:
     else:
         report["live_prompt"]="Not visible after foreground synthetic SMS; check notification/import"
     report["complete"]=True
+    if not all(report.get(k) for k in ["dedup_pass","genuine_repeat_pass","six_banks_pass","signed_balance_pass","categories_pass"]):
+        raise RuntimeError("Ledger checks failed; inspect JSON notes")
 finally:
     (out/"test-notes.json").write_text(json.dumps(report,ensure_ascii=False,indent=2))
     (out/"logcat.txt").write_bytes(adb("logcat","-d","-t","500",check=False))
+
